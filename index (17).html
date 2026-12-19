@@ -1,0 +1,1207 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Strong Shooting — AR Camera Shooter</title>
+  <!-- TensorFlow.js & COCO-SSD untuk deteksi orang otomatis -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+  <!-- PeerJS untuk Mabar Multiplayer Peer-to-Peer -->
+  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body, html {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #090c14;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #ffffff;
+    }
+
+    /* Layar Lobby / Menu Utama */
+    #lobbyScreen {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: radial-gradient(circle at top, #1b243b 0%, #090c14 80%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      overflow-y: auto;
+    }
+
+    .lobby-card {
+      width: 100%;
+      max-width: 420px;
+      background: rgba(24, 32, 52, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 22px;
+      padding: 24px 20px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      text-align: center;
+    }
+
+    .game-badge {
+      display: inline-block;
+      background: rgba(239, 68, 68, 0.2);
+      color: #f87171;
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+      text-transform: uppercase;
+    }
+
+    .lobby-card h1 {
+      font-size: 28px;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      background: linear-gradient(90deg, #ffffff, #93c5fd);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 6px;
+    }
+
+    .lobby-card p.subtitle {
+      font-size: 13px;
+      color: #94a3b8;
+      margin-bottom: 18px;
+      line-height: 1.4;
+    }
+
+    .status-box {
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      color: #cbd5e1;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #f59e0b;
+      display: inline-block;
+    }
+
+    .dot.ready { background: #10b981; box-shadow: 0 0 8px #10b981; }
+    .dot.error { background: #ef4444; }
+
+    .input-group {
+      text-align: left;
+      margin-bottom: 12px;
+    }
+
+    .input-group label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: #94a3b8;
+      margin-bottom: 5px;
+    }
+
+    .input-field {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 700;
+      outline: none;
+    }
+
+    .input-field:focus {
+      border-color: #3b82f6;
+    }
+
+    .btn {
+      width: 100%;
+      border: none;
+      border-radius: 14px;
+      padding: 14px 16px;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.12s ease, opacity 0.2s ease;
+    }
+
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #ef4444, #dc2626);
+      color: #ffffff;
+      box-shadow: 0 8px 20px rgba(239, 68, 68, 0.35);
+      margin-bottom: 10px;
+    }
+
+    .btn-blue {
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      color: #ffffff;
+      box-shadow: 0 8px 20px rgba(37, 99, 235, 0.35);
+    }
+
+    .btn-dark {
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      margin-top: 10px;
+    }
+
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 14px 0;
+      color: #64748b;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .divider::before, .divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .join-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .join-row .input-field {
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      text-align: center;
+    }
+
+    .join-row .btn {
+      width: auto;
+      white-space: nowrap;
+      padding: 12px 18px;
+    }
+
+    .https-warning {
+      margin-top: 14px;
+      font-size: 11.5px;
+      color: #fbbf24;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      padding: 9px 11px;
+      border-radius: 10px;
+      line-height: 1.4;
+      text-align: left;
+    }
+
+    /* Layar Permainan (AR Camera View) */
+    #gameScreen {
+      position: fixed;
+      inset: 0;
+      display: none;
+      background: #000;
+    }
+
+    #cameraVideo {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    #overlayCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    /* Efek Layar Merah Saat Tertembak */
+    #damageFlash {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle, transparent 40%, rgba(239, 68, 68, 0.75) 100%);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.15s ease;
+      z-index: 15;
+    }
+
+    /* HUD Atas */
+    .hud-top {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .hud-bar-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill-info {
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .exit-btn {
+      background: rgba(239, 68, 68, 0.85);
+      border: none;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .hp-container {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 14px;
+      padding: 10px 12px;
+    }
+
+    .hp-label-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 800;
+      margin-bottom: 5px;
+    }
+
+    .hp-track {
+      width: 100%;
+      height: 12px;
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .hp-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #10b981, #34d399);
+      transition: width 0.2s ease, background 0.2s ease;
+    }
+
+    /* Crosshair Tengah */
+    .crosshair {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 74px;
+      height: 74px;
+      pointer-events: none;
+      z-index: 12;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .crosshair-ring {
+      width: 58px;
+      height: 58px;
+      border: 2.5px solid rgba(255, 255, 255, 0.75);
+      border-radius: 50%;
+      transition: all 0.12s ease;
+    }
+
+    .crosshair.locked .crosshair-ring {
+      border-color: #ef4444;
+      box-shadow: 0 0 18px rgba(239, 68, 68, 0.9);
+      transform: scale(1.15);
+    }
+
+    .crosshair-dot {
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ffffff;
+    }
+
+    .crosshair.locked .crosshair-dot {
+      background: #ef4444;
+    }
+
+    .lock-badge {
+      position: absolute;
+      top: -26px;
+      background: #ef4444;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 900;
+      padding: 2px 8px;
+      border-radius: 6px;
+      letter-spacing: 0.5px;
+      opacity: 0;
+      transition: opacity 0.12s ease;
+      white-space: nowrap;
+    }
+
+    .crosshair.locked .lock-badge {
+      opacity: 1;
+    }
+
+    /* Pistol Visual di Bawah */
+    .gun-wrapper {
+      position: absolute;
+      bottom: 85px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 14;
+      pointer-events: none;
+      transition: transform 0.08s ease;
+    }
+
+    .gun-wrapper.recoil {
+      transform: translateX(-50%) translateY(18px) scale(0.95);
+    }
+
+    .muzzle-flash {
+      position: absolute;
+      top: -28px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 64px;
+      height: 64px;
+      background: radial-gradient(circle, #fef08a 10%, #f97316 50%, transparent 75%);
+      border-radius: 50%;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .muzzle-flash.active {
+      opacity: 1;
+    }
+
+    /* Kontrol Bawah */
+    .hud-bottom {
+      position: absolute;
+      bottom: 18px;
+      left: 16px;
+      right: 16px;
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .ammo-box {
+      background: rgba(15, 23, 42, 0.8);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 16px;
+      padding: 10px 14px;
+      min-width: 105px;
+    }
+
+    .ammo-count {
+      font-size: 20px;
+      font-weight: 900;
+      color: #fbbf24;
+    }
+
+    .ammo-label {
+      font-size: 11px;
+      color: #94a3b8;
+      font-weight: 700;
+    }
+
+    .shoot-btn {
+      width: 84px;
+      height: 84px;
+      border-radius: 50%;
+      border: 4px solid rgba(255, 255, 255, 0.85);
+      background: radial-gradient(circle, #ef4444, #b91c1c);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      box-shadow: 0 0 25px rgba(239, 68, 68, 0.7);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .shoot-btn:active {
+      transform: scale(0.91);
+    }
+
+    .reload-btn {
+      background: rgba(37, 99, 235, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #ffffff;
+      border-radius: 16px;
+      padding: 14px 16px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .reload-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* Overlay Kalah / Menang */
+    #resultOverlay {
+      position: absolute;
+      inset: 0;
+      z-index: 50;
+      background: rgba(9, 12, 20, 0.88);
+      backdrop-filter: blur(8px);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+    }
+
+    #resultOverlay h2 {
+      font-size: 32px;
+      font-weight: 900;
+      margin-bottom: 8px;
+    }
+
+    #resultOverlay p {
+      font-size: 15px;
+      color: #cbd5e1;
+      margin-bottom: 22px;
+    }
+
+    /* Toast */
+    #gameToast {
+      position: absolute;
+      top: 120px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 800;
+      z-index: 40;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      white-space: nowrap;
+    }
+
+    #gameToast.show {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- LAYAR LOBBY -->
+  <div id="lobbyScreen">
+    <div class="lobby-card">
+      <span class="game-badge">AR Camera Shooter</span>
+      <h1>STRONG SHOOTING</h1>
+      <p class="subtitle">Arahkan kamera ke lawan, kunci target manusia otomatis, dan tembak untuk mengurangi darah di HP lawan!</p>
+
+      <div class="status-box">
+        <span class="dot" id="aiDot"></span>
+        <span id="aiStatusText">Memuat AI Deteksi Orang...</span>
+      </div>
+
+      <div class="input-group">
+        <label for="playerNameInput">Nama Pemain Kamu</label>
+        <input type="text" id="playerNameInput" class="input-field" placeholder="Masukkan nama panggilan..." maxlength="16" />
+      </div>
+
+      <button class="btn btn-primary" id="createRoomBtn" disabled>
+        🎮 Buat Room Mabar (Host)
+      </button>
+
+      <div class="divider">atau gabung room teman</div>
+
+      <div class="join-row">
+        <input type="text" id="joinCodeInput" class="input-field" placeholder="KODE" maxlength="6" />
+        <button class="btn btn-blue" id="joinRoomBtn" disabled>Gabung</button>
+      </div>
+
+      <button class="btn btn-dark" id="soloPracticeBtn" disabled>
+        🎯 Mode Latihan Sendiri (Tes Kamera)
+      </button>
+
+      <div class="https-warning">
+        ⚠️ <b>Catatan Penting:</b> Unggah file ini ke <b>GitHub Pages (HTTPS)</b> agar kamera belakang HP dan fitur mabar multiplayer berjalan lancar.
+      </div>
+    </div>
+  </div>
+
+  <!-- LAYAR GAME -->
+  <div id="gameScreen">
+    <video id="cameraVideo" autoplay playsinline muted></video>
+    <canvas id="overlayCanvas"></canvas>
+    <div id="damageFlash"></div>
+
+    <!-- HUD Atas -->
+    <div class="hud-top">
+      <div class="hud-bar-row">
+        <div class="pill-info" id="roomBadge">ROOM: SOLO</div>
+        <div class="pill-info" id="enemyStatusBadge">👤 Menunggu Lawan...</div>
+        <button class="exit-btn" id="exitGameBtn">Keluar</button>
+      </div>
+
+      <div class="hp-container">
+        <div class="hp-label-row">
+          <span id="myNameHud">❤️ DARAH KAMU</span>
+          <span id="hpValueText">100 / 100 HP</span>
+        </div>
+        <div class="hp-track">
+          <div class="hp-fill" id="hpFillBar"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="gameToast"></div>
+
+    <!-- Crosshair Bidikan -->
+    <div class="crosshair" id="crosshairEl">
+      <div class="lock-badge">TARGET TERKUNCI!</div>
+      <div class="crosshair-ring"></div>
+      <div class="crosshair-dot"></div>
+    </div>
+
+    <!-- Pistol Futuristik -->
+    <div class="gun-wrapper" id="gunWrapper">
+      <div class="muzzle-flash" id="muzzleFlash"></div>
+      <svg width="130" height="150" viewBox="0 0 130 150" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <!-- Laras Pistol -->
+        <rect x="52" y="12" width="26" height="65" rx="6" fill="#1E293B" stroke="#64748B" stroke-width="3"/>
+        <rect x="58" y="8" width="14" height="12" rx="3" fill="#EF4444"/>
+        <line x1="65" y1="20" x2="65" y2="72" stroke="#38BDF8" stroke-width="3" stroke-linecap="round"/>
+        <!-- Badan Senjata -->
+        <path d="M42 68H88L94 115H36L42 68Z" fill="#0F172A" stroke="#94A3B8" stroke-width="3"/>
+        <rect x="50" y="78" width="30" height="14" rx="4" fill="#2563EB"/>
+        <!-- Pegangan -->
+        <path d="M46 115H84L88 148H42L46 115Z" fill="#1E293B" stroke="#475569" stroke-width="3"/>
+      </svg>
+    </div>
+
+    <!-- HUD Bawah -->
+    <div class="hud-bottom">
+      <div class="ammo-box">
+        <div class="ammo-count" id="ammoText">12 / 12</div>
+        <div class="ammo-label">PELURU ENERGI</div>
+      </div>
+
+      <button class="shoot-btn" id="shootBtn">TEMBAK</button>
+
+      <button class="reload-btn" id="reloadBtn">↻ RELOAD</button>
+    </div>
+
+    <!-- Overlay Hasil Pertandingan -->
+    <div id="resultOverlay">
+      <h2 id="resultTitle">KAMU KALAH!</h2>
+      <p id="resultDesc">Darah kamu habis tertembak lawan.</p>
+      <button class="btn btn-primary" style="max-width: 240px;" id="respawnBtn">🔄 Main Lagi (Reset HP)</button>
+      <button class="btn btn-dark" style="max-width: 240px;" id="backLobbyBtn">🏠 Kembali ke Lobby</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      // State Permainan
+      let detectorModel = null;
+      let peer = null;
+      let connections = [];
+      let isHost = false;
+      let roomCode = "";
+      let myName = "Pemain";
+      let isSolo = false;
+
+      let myHp = 100;
+      const MAX_HP = 100;
+      const DAMAGE_PER_SHOT = 20;
+
+      let ammo = 12;
+      const MAX_AMMO = 12;
+      let isReloading = false;
+      let isGameOver = false;
+
+      let detectedPersons = [];
+      let targetLocked = false;
+      let detectionLoopId = null;
+
+      // Elemen DOM
+      const lobbyScreen = document.getElementById("lobbyScreen");
+      const gameScreen = document.getElementById("gameScreen");
+      const aiDot = document.getElementById("aiDot");
+      const aiStatusText = document.getElementById("aiStatusText");
+      const playerNameInput = document.getElementById("playerNameInput");
+      const joinCodeInput = document.getElementById("joinCodeInput");
+      const createRoomBtn = document.getElementById("createRoomBtn");
+      const joinRoomBtn = document.getElementById("joinRoomBtn");
+      const soloPracticeBtn = document.getElementById("soloPracticeBtn");
+
+      const cameraVideo = document.getElementById("cameraVideo");
+      const overlayCanvas = document.getElementById("overlayCanvas");
+      const ctx = overlayCanvas.getContext("2d");
+      const damageFlash = document.getElementById("damageFlash");
+
+      const roomBadge = document.getElementById("roomBadge");
+      const enemyStatusBadge = document.getElementById("enemyStatusBadge");
+      const myNameHud = document.getElementById("myNameHud");
+      const hpValueText = document.getElementById("hpValueText");
+      const hpFillBar = document.getElementById("hpFillBar");
+      const crosshairEl = document.getElementById("crosshairEl");
+      const gunWrapper = document.getElementById("gunWrapper");
+      const muzzleFlash = document.getElementById("muzzleFlash");
+      const ammoText = document.getElementById("ammoText");
+      const shootBtn = document.getElementById("shootBtn");
+      const reloadBtn = document.getElementById("reloadBtn");
+      const gameToast = document.getElementById("gameToast");
+
+      const resultOverlay = document.getElementById("resultOverlay");
+      const resultTitle = document.getElementById("resultTitle");
+      const resultDesc = document.getElementById("resultDesc");
+
+      // Suara Efek Sintetis (Web Audio API)
+      function playSound(type) {
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          const audioCtx = new AudioCtx();
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+
+          if (type === "shoot") {
+            osc.type = "sawtooth";
+            osc.frequency.setValueAtTime(520, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(90, audioCtx.currentTime + 0.16);
+            gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.16);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.16);
+          } else if (type === "hit") {
+            osc.type = "square";
+            osc.frequency.setValueAtTime(180, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(60, audioCtx.currentTime + 0.25);
+            gain.gain.setValueAtTime(0.4, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.25);
+          } else if (type === "reload") {
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(320, audioCtx.currentTime);
+            osc.frequency.setValueAtTime(640, audioCtx.currentTime + 0.12);
+            gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.25);
+          }
+        } catch (e) {}
+      }
+
+      let toastTimeout = null;
+      function showGameToast(msg) {
+        gameToast.textContent = msg;
+        gameToast.classList.add("show");
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          gameToast.classList.remove("show");
+        }, 1800);
+      }
+
+      // 1. Muat Model AI Deteksi Orang (COCO-SSD)
+      async function initAIModel() {
+        try {
+          if (typeof cocoSsd === "undefined") {
+            throw new Error("Library AI gagal dimuat. Periksa koneksi internet.");
+          }
+          detectorModel = await cocoSsd.load({ base: "lite_mobilenet_v2" });
+          aiDot.classList.add("ready");
+          aiStatusText.textContent = "AI Deteksi Orang Siap!";
+          createRoomBtn.disabled = false;
+          joinRoomBtn.disabled = false;
+          soloPracticeBtn.disabled = false;
+        } catch (err) {
+          aiDot.classList.add("error");
+          aiStatusText.textContent = "Gagal memuat AI (Butuh internet)";
+        }
+      }
+
+      // 2. Nyalakan Kamera Belakang
+      async function startCamera() {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              facingMode: { ideal: "environment" },
+              width: { ideal: 640 },
+              height: { ideal: 480 }
+            },
+            audio: false
+          });
+          cameraVideo.srcObject = stream;
+          await new Promise((resolve) => {
+            cameraVideo.onloadedmetadata = () => {
+              cameraVideo.play();
+              resolve();
+            };
+          });
+          resizeCanvas();
+          window.addEventListener("resize", resizeCanvas);
+          runDetectionLoop();
+          return true;
+        } catch (err) {
+          alert("Tidak bisa mengakses kamera! Pastikan izin kamera diizinkan dan web dibuka melalui HTTPS (GitHub Pages).");
+          return false;
+        }
+      }
+
+      function stopCamera() {
+        if (detectionLoopId) cancelAnimationFrame(detectionLoopId);
+        const stream = cameraVideo.srcObject;
+        if (stream) {
+          stream.getTracks().forEach((t) => t.stop());
+          cameraVideo.srcObject = null;
+        }
+      }
+
+      function resizeCanvas() {
+        overlayCanvas.width = window.innerWidth;
+        overlayCanvas.height = window.innerHeight;
+      }
+
+      // 3. Loop Deteksi Orang Real-Time
+      async function runDetectionLoop() {
+        if (!cameraVideo.srcObject) return;
+
+        if (detectorModel && cameraVideo.readyState === 4) {
+          try {
+            const predictions = await detectorModel.detect(cameraVideo);
+            detectedPersons = predictions.filter(
+              (p) => p.class === "person" && p.score >= 0.5
+            );
+            drawDetections();
+          } catch (e) {}
+        }
+
+        detectionLoopId = requestAnimationFrame(runDetectionLoop);
+      }
+
+      function drawDetections() {
+        const vw = cameraVideo.videoWidth;
+        const vh = cameraVideo.videoHeight;
+        const cw = overlayCanvas.width;
+        const ch = overlayCanvas.height;
+
+        ctx.clearRect(0, 0, cw, ch);
+        if (!vw || !vh) return;
+
+        // Hitung skala object-fit: cover
+        const scale = Math.max(cw / vw, ch / vh);
+        const offsetX = (cw - vw * scale) / 2;
+        const offsetY = (ch - vh * scale) / 2;
+
+        const centerX = cw / 2;
+        const centerY = ch / 2;
+        let anyLocked = false;
+
+        detectedPersons.forEach((person) => {
+          const [bx, by, bw, bh] = person.bbox;
+          const x = bx * scale + offsetX;
+          const y = by * scale + offsetY;
+          const w = bw * scale;
+          const h = bh * scale;
+
+          // Cek apakah titik tengah bidikan (crosshair) berada di dalam kotak orang
+          const isInside =
+            centerX >= x &&
+            centerX <= x + w &&
+            centerY >= y &&
+            centerY <= y + h;
+
+          if (isInside) anyLocked = true;
+
+          ctx.strokeStyle = isInside ? "#ef4444" : "#38bdf8";
+          ctx.lineWidth = isInside ? 4 : 2;
+          ctx.strokeRect(x, y, w, h);
+
+          // Label di atas kepala/kotak target
+          const labelText = isInside
+            ? `🎯 TARGET (${Math.round(person.score * 100)}%)`
+            : `ORANG (${Math.round(person.score * 100)}%)`;
+
+          ctx.fillStyle = isInside ? "rgba(239, 68, 68, 0.85)" : "rgba(15, 23, 42, 0.75)";
+          ctx.fillRect(x, Math.max(0, y - 24), 135, 22);
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "bold 11px sans-serif";
+          ctx.fillText(labelText, x + 6, Math.max(15, y - 9));
+        });
+
+        targetLocked = anyLocked;
+        if (targetLocked) {
+          crosshairEl.classList.add("locked");
+        } else {
+          crosshairEl.classList.remove("locked");
+        }
+      }
+
+      // 4. Sistem Multiplayer (PeerJS)
+      function generateCode() {
+        const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        let res = "";
+        for (let i = 0; i < 4; i++) {
+          res += chars.charAt(Math.floor(Math.random() * chars.length));
+        }
+        return res;
+      }
+
+      function broadcastData(payload) {
+        connections.forEach((conn) => {
+          if (conn && conn.open) {
+            conn.send(payload);
+          }
+        });
+      }
+
+      function setupConnection(conn) {
+        connections.push(conn);
+
+        conn.on("open", () => {
+          enemyStatusBadge.textContent = `👥 Lawan Terhubung (${connections.length})`;
+          showGameToast("⚡ Pemain terhubung ke room!");
+          conn.send({ type: "hello", name: myName, hp: myHp });
+        });
+
+        conn.on("data", (data) => {
+          if (!data || !data.type) return;
+
+          if (data.type === "hello") {
+            enemyStatusBadge.textContent = `⚔️ Vs ${data.name} (${data.hp} HP)`;
+          } else if (data.type === "shoot_hit") {
+            // Kamu tertembak oleh lawan!
+            if (!isGameOver) {
+              takeDamage(data.damage || DAMAGE_PER_SHOT, data.shooter || "Lawan");
+            }
+          } else if (data.type === "hp_update") {
+            enemyStatusBadge.textContent = `⚔️ Vs ${data.name}: ${data.hp} HP`;
+          } else if (data.type === "eliminated") {
+            showVictory(data.name || "Lawan");
+          } else if (data.type === "reset") {
+            resetMatchState();
+            showGameToast("🔄 Pertandingan diulang!");
+          }
+        });
+
+        conn.on("close", () => {
+          connections = connections.filter((c) => c !== conn);
+          enemyStatusBadge.textContent = "👤 Lawan Terputus";
+          showGameToast("⚠️ Koneksi lawan terputus");
+        });
+      }
+
+      function initHostRoom() {
+        myName = playerNameInput.value.trim() || "Host";
+        isSolo = false;
+        isHost = true;
+        roomCode = generateCode();
+        const peerId = "strongshooting-" + roomCode;
+
+        createRoomBtn.disabled = true;
+        createRoomBtn.textContent = "Membuat Room...";
+
+        peer = new Peer(peerId);
+
+        peer.on("open", async () => {
+          const ok = await startCamera();
+          if (!ok) {
+            createRoomBtn.disabled = false;
+            createRoomBtn.textContent = "🎮 Buat Room Mabar (Host)";
+            return;
+          }
+          enterGameUI();
+          roomBadge.textContent = `KODE ROOM: ${roomCode}`;
+          enemyStatusBadge.textContent = "⏳ Bagikan kode ke teman...";
+        });
+
+        peer.on("connection", (conn) => {
+          setupConnection(conn);
+        });
+
+        peer.on("error", (err) => {
+          alert("Gagal membuat room mabar: " + err.type);
+          createRoomBtn.disabled = false;
+          createRoomBtn.textContent = "🎮 Buat Room Mabar (Host)";
+        });
+      }
+
+      function initJoinRoom() {
+        const code = joinCodeInput.value.trim().toUpperCase();
+        if (code.length < 4) {
+          alert("Masukkan 4 huruf/angka kode room dari temanmu!");
+          return;
+        }
+
+        myName = playerNameInput.value.trim() || "Player 2";
+        isSolo = false;
+        isHost = false;
+        roomCode = code;
+
+        joinRoomBtn.disabled = true;
+        joinRoomBtn.textContent = "...";
+
+        peer = new Peer();
+
+        peer.on("open", async () => {
+          const ok = await startCamera();
+          if (!ok) {
+            joinRoomBtn.disabled = false;
+            joinRoomBtn.textContent = "Gabung";
+            return;
+          }
+          enterGameUI();
+          roomBadge.textContent = `ROOM: ${roomCode}`;
+          enemyStatusBadge.textContent = "🔄 Menghubungkan...";
+
+          const conn = peer.connect("strongshooting-" + roomCode);
+          setupConnection(conn);
+        });
+
+        peer.on("error", (err) => {
+          alert("Room tidak ditemukan atau gagal terhubung (" + err.type + ")");
+          joinRoomBtn.disabled = false;
+          joinRoomBtn.textContent = "Gabung";
+        });
+      }
+
+      async function initSoloMode() {
+        myName = playerNameInput.value.trim() || "Solo Player";
+        isSolo = true;
+        const ok = await startCamera();
+        if (!ok) return;
+        enterGameUI();
+        roomBadge.textContent = "MODE LATIHAN";
+        enemyStatusBadge.textContent = "🎯 Arahkan ke Orang";
+      }
+
+      function enterGameUI() {
+        lobbyScreen.style.display = "none";
+        gameScreen.style.display = "block";
+        myNameHud.textContent = `❤️ ${myName.toUpperCase()}`;
+        resetMatchState();
+      }
+
+      // 5. Mekanik Tembak, Reload & Darah
+      function updateHpUI() {
+        hpValueText.textContent = `${myHp} / ${MAX_HP} HP`;
+        const pct = Math.max(0, (myHp / MAX_HP) * 100);
+        hpFillBar.style.width = pct + "%";
+
+        if (pct > 50) {
+          hpFillBar.style.background = "linear-gradient(90deg, #10b981, #34d399)";
+        } else if (pct > 25) {
+          hpFillBar.style.background = "linear-gradient(90deg, #f59e0b, #fbbf24)";
+        } else {
+          hpFillBar.style.background = "linear-gradient(90deg, #ef4444, #f87171)";
+        }
+      }
+
+      function updateAmmoUI() {
+        ammoText.textContent = isReloading ? "RELOAD..." : `${ammo} / ${MAX_AMMO}`;
+      }
+
+      function handleShoot() {
+        if (isGameOver || isReloading) return;
+
+        if (ammo <= 0) {
+          showGameToast("⚠️ Peluru habis! Tekan RELOAD");
+          return;
+        }
+
+        ammo -= 1;
+        updateAmmoUI();
+        playSound("shoot");
+
+        // Animasi Pistol & Kilatan Api
+        gunWrapper.classList.add("recoil");
+        muzzleFlash.classList.add("active");
+        setTimeout(() => {
+          gunWrapper.classList.remove("recoil");
+          muzzleFlash.classList.remove("active");
+        }, 90);
+
+        if (targetLocked) {
+          if (navigator.vibrate) navigator.vibrate(40);
+          showGameToast(`💥 KENA TARGET! -${DAMAGE_PER_SHOT} HP`);
+
+          if (!isSolo) {
+            broadcastData({
+              type: "shoot_hit",
+              damage: DAMAGE_PER_SHOT,
+              shooter: myName
+            });
+          }
+        } else {
+          showGameToast("💨 Tembakan meleset!");
+        }
+      }
+
+      function handleReload() {
+        if (isReloading || ammo === MAX_AMMO || isGameOver) return;
+        isReloading = true;
+        updateAmmoUI();
+        playSound("reload");
+        setTimeout(() => {
+          ammo = MAX_AMMO;
+          isReloading = false;
+          updateAmmoUI();
+          showGameToast("🔋 Peluru penuh kembali!");
+        }, 900);
+      }
+
+      function takeDamage(amount, shooterName) {
+        myHp = Math.max(0, myHp - amount);
+        updateHpUI();
+        playSound("hit");
+
+        // Getar HP & Kilatan Merah
+        if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+        damageFlash.style.opacity = "1";
+        setTimeout(() => {
+          damageFlash.style.opacity = "0";
+        }, 200);
+
+        showGameToast(`🔥 Tertembak oleh ${shooterName}! (-${amount} HP)`);
+
+        broadcastData({
+          type: "hp_update",
+          name: myName,
+          hp: myHp
+        });
+
+        if (myHp <= 0) {
+          isGameOver = true;
+          broadcastData({ type: "eliminated", name: myName });
+          resultTitle.textContent = "💀 KAMU KALAH!";
+          resultTitle.style.color = "#ef4444";
+          resultDesc.textContent = `Kamu tereliminasi oleh ${shooterName}.`;
+          resultOverlay.style.display = "flex";
+        }
+      }
+
+      function showVictory(loserName) {
+        isGameOver = true;
+        resultTitle.textContent = "🏆 KAMU MENANG!";
+        resultTitle.style.color = "#fbbf24";
+        resultDesc.textContent = `Berhasil mengalahkan ${loserName}!`;
+        resultOverlay.style.display = "flex";
+      }
+
+      function resetMatchState() {
+        myHp = MAX_HP;
+        ammo = MAX_AMMO;
+        isReloading = false;
+        isGameOver = false;
+        resultOverlay.style.display = "none";
+        updateHpUI();
+        updateAmmoUI();
+        if (!isSolo) {
+          broadcastData({ type: "hp_update", name: myName, hp: myHp });
+        }
+      }
+
+      // Event Listeners
+      createRoomBtn.addEventListener("click", initHostRoom);
+      joinRoomBtn.addEventListener("click", initJoinRoom);
+      soloPracticeBtn.addEventListener("click", initSoloMode);
+
+      shootBtn.addEventListener("click", handleShoot);
+      reloadBtn.addEventListener("click", handleReload);
+
+      document.getElementById("respawnBtn").addEventListener("click", () => {
+        resetMatchState();
+        if (!isSolo) broadcastData({ type: "reset" });
+      });
+
+      function exitToLobby() {
+        stopCamera();
+        if (peer) {
+          peer.destroy();
+          peer = null;
+        }
+        connections = [];
+        gameScreen.style.display = "none";
+        resultOverlay.style.display = "none";
+        lobbyScreen.style.display = "flex";
+        createRoomBtn.disabled = false;
+        createRoomBtn.textContent = "🎮 Buat Room Mabar (Host)";
+        joinRoomBtn.disabled = false;
+        joinRoomBtn.textContent = "Gabung";
+      }
+
+      document.getElementById("exitGameBtn").addEventListener("click", exitToLobby);
+      document.getElementById("backLobbyBtn").addEventListener("click", exitToLobby);
+
+      // Mulai muat AI saat halaman siap
+      initAIModel();
+    })();
+  </script>
+</body>
+</html>
